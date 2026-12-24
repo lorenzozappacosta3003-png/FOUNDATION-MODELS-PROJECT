@@ -1,0 +1,20 @@
+--extra-index-url https://download.pytorch.org/whl/cu124
+
+numpy>=1.26
+pandas>=2.0
+scikit-learn>=1.4,<1.10
+scipy>=1.11
+matplotlib>=3.8
+pillow>=10.0
+pyyaml>=6.0
+tqdm>=4.66
+jinja2>=3.1
+
+torch==2.6.0+cu124
+torchvision==0.21.0+cu124
+
+transformers>=5,<6
+huggingface_hub>=2.4,<3
+sentencepiece
+protobuf
+pytest

@@ -1,0 +1,113 @@
+# ---------------------------------------------------------------
+# Configurazione del progetto. Preset: "large" (server/cluster) o "base" (locale)
+# Allineata al WORKFLOW (piano, versione 4): opzioni di task A/B, padding comune, float32, gate prima della
+# valutazione, bootstrap 10.000, famiglia di Holm = eval.holm_pairs x task dell'opzione scelta.
+# ---------------------------------------------------------------
+preset: large
+seed: 0
+
+# Regola del WORKFLOW: nessun probe (gate compreso) prima del pitch.
+# Mettere true SOLO dopo il pitch e dopo aver committato questo file con task_option, main e soglie.
+pitch_done: true
+
+paths:
+  data_dir: data/CLEVR_v1.0     # contiene images/val e scenes/CLEVR_val_scenes.json
+  work_dir: work                # etichette, feature, risultati
+
+labels:
+  n_folds: 5
+  subset: null                  # es. 3000 per prove locali; null = tutte le 15.000
+  min_gap_px: 30                # "oggetto piu' a sinistra" valido solo se distacca di >= 30 px (1 patch) dal secondo
+  pair_min_gap_px: 30           # red_blue_lr: rosso e blu distanti almeno 30 px in x
+  log_thresholds_px: [15, 30]   # filters.log riporta la sopravvivenza anche a queste soglie (15 px = mezza patch)
+  center_margin_px: 20          # solo per il task extra red_center_lr
+
+extract:
+  layers_frac: [0.25, 0.5, 0.75, 1.0]   # large: layer 6/12/18/24 ; base: 3/6/9/12
+  dtype: float32                # WORKFLOW: float32 (float16 solo per prove veloci su GPU)
+  save_dtype: float32
+  num_workers: 4
+  smoke_n: 50
+  tokennorm_n: 1000             # immagini su cui si salvano le norme dei token (layer centrale e finale)
+  # Regola degli artefatti: SCRIVERLA PRIMA di guardare gli istogrammi (python -m src.check_token_norms).
+  # Scatta se piu' del x_pct% dei token dell'immagine reale ha norma > k volte la mediana.
+  artifact_rule: {k: 5, x_pct: 1}
+  spatial_readout:
+    enabled: true
+    n_bands: 4
+    layer: last
+
+models:
+  clip:
+    kind: clip
+    ckpt: openai/clip-vit-large-patch14
+    res: {low: 224, high: 448}
+    batch: {low: 32, high: 8}
+  siglip:
+    kind: siglip
+    ckpt: google/siglip-large-patch16-256
+    res: {low: 256, high: 512}
+    batch: {low: 32, high: 8}
+  dinov2:
+    kind: dinov2
+    ckpt: facebook/dinov2-large
+    res: {low: 224, high: 448}
+    batch: {low: 32, high: 8}
+  dinov2reg:                    # solo se la regola degli artefatti scatta (ablazione "± registers")
+    kind: dinov2reg
+    ckpt: facebook/dinov2-with-registers-large
+    res: {low: 224, high: 448}
+    batch: {low: 32, high: 8}
+  randvit:                      # baseline: stessa architettura di DINOv2, pesi casuali (seed = seed globale)
+    kind: randvit
+    arch: {hidden: 1024, layers: 24, heads: 16}
+    res: {low: 224, high: 448}
+    batch: {low: 32, high: 8}
+  pixels:                       # baseline: immagine col padding ridotta a 32x32 RGB (3.072 dimensioni), solo CPU
+    kind: pixels
+    res: {low: 32}
+
+presets:
+  large: {}
+  base:                         # per girare in locale (CPU / GPU piccola)
+    models:
+      clip:      {ckpt: openai/clip-vit-base-patch16}
+      siglip:    {ckpt: google/siglip-base-patch16-224, res: {low: 224, high: 448}}
+      dinov2:    {ckpt: facebook/dinov2-base}
+      dinov2reg: {ckpt: facebook/dinov2-with-registers-base}
+      randvit:   {arch: {hidden: 768, layers: 12, heads: 12}}
+
+eval:
+  # OPZIONE DI TASK: "A" o "B" (sezione 6.3 del piano). La sceglie il gruppo PRIMA del pitch.
+  #   A: count, has_red, left_shape, red_blue_lr
+  #   B: left_color, left_shape, left_size, left_material, count, red_blue_lr
+  task_option: null
+  extra_tasks: []               # es. [has_cyl, red_center_lr]: valutati ma fuori dalla famiglia di Holm
+  main_models: [clip, siglip, dinov2, randvit, pixels]
+  ablation_models: [clip, siglip, dinov2, dinov2reg, randvit]
+  # configurazione principale (da fissare PRIMA di vedere i risultati)
+  main: {token: patchmean, layer_frac: 1.0, res: low}
+  # ablazioni a un fattore alla volta, partendo dalla config principale
+  ablation:
+    tokens: [patchmean, cls, pooled]
+    layer_fracs: [0.25, 0.5, 0.75, 1.0]
+    res: [low, high]
+  probe:
+    C_grid: [0.0001, 0.001, 0.01, 0.1, 1.0, 10.0, 100.0]
+    inner_cv: 3
+    max_iter: 1000
+    n_jobs: 4
+  knn_k: 20
+  bootstrap: 10000              # CI e test appaiati; con 1.000 nessun test potrebbe superare Holm
+  # famiglia di Holm: queste coppie x i task dell'opzione scelta
+  holm_pairs:
+    - [clip, dinov2]
+    - [siglip, dinov2]
+    - [clip, randvit]
+    - [siglip, randvit]
+    - [dinov2, randvit]
+
+# SOGLIE DEL GATE: valori di esempio dal piano, DECIDERLI E COMMITTARLI PRIMA di vedere i dati.
+gate:
+  too_hard_max_nba: 0.10        # tutti gli encoder addestrati <= questo valore -> task da cambiare
+  trivial_baseline_nba: 0.90    # una baseline (ViT casuale o pixel) >= questo valore -> non e' un risultato principale
