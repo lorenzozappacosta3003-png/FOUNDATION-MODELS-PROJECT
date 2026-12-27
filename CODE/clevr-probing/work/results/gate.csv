@@ -1,0 +1,8 @@
+task,clip,siglip,dinov2,randvit,pixels,decisione,motivo
+count,0.663,0.774,0.828,0.313,0.2,tenere,
+has_red,0.989,0.998,0.782,0.741,0.384,tenere,
+left_shape,0.599,0.616,0.775,0.127,0.096,tenere,
+red_blue_lr,0.151,0.129,0.093,0.084,0.397,tenere,
+left_color,0.407,0.393,0.36,0.33,0.598,tenere,
+left_size,0.721,0.718,0.84,0.45,0.62,tenere,
+left_material,0.5,0.519,0.605,0.234,0.096,tenere,

@@ -1,10 +1,10 @@
-.venv/*
-data/*
-logs/*
-__pycache__/*
+**/.venv/
+**/data/
+**/logs/
+**/__pycache__/
 ._*
 .DS_Store
 
-work/features/
-work/features_smoke/
-work/**/*.npy
+**/work/features/
+**/work/features_smoke/
+**/work/**/*.npy

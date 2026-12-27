@@ -30,8 +30,6 @@ extract:
   num_workers: 4
   smoke_n: 50
   tokennorm_n: 1000             # immagini su cui si salvano le norme dei token (layer centrale e finale)
-  # Regola degli artefatti: SCRIVERLA PRIMA di guardare gli istogrammi (python -m src.check_token_norms).
-  # Scatta se piu' del x_pct% dei token dell'immagine reale ha norma > k volte la mediana.
   artifact_rule: {k: 5, x_pct: 1}
   spatial_readout:
     enabled: true
