@@ -80,6 +80,41 @@ def heatmap(cfg):
         pr.to_latex(out / "table_tests.tex", index=False, float_format="%.4f", escape=True)
 
 
+
+def gate_report(cfg):
+    out = work(cfg, "results")
+    path = out / "gate.csv"
+    if not path.exists():
+        print("Gate results non disponibili.")
+        return
+    df = pd.read_csv(path)
+    cols = [
+        "task",
+        "best_encoder",
+        "best_encoder_nba",
+        "best_encoder_ci_lo",
+        "best_encoder_ci_hi",
+        "best_baseline",
+        "best_baseline_nba",
+        "encoder_minus_baseline_gap",
+        "decisione"
+    ]
+    available = [c for c in cols if c in df.columns]
+    result = df[available]
+    result.to_csv(
+        out / "gate_summary.csv",
+        index=False
+    )
+    result.to_latex(
+        out / "table_gate.tex",
+        index=False,
+        float_format="%.3f",
+        escape=True
+    )
+    print("Generati gate_summary.csv, "
+          "gate_summary.md e table_gate.tex.")
+
+
 def ablation_tables(cfg):
     out = work(cfg, "results")
     p = out / "metrics_ablation.csv"
@@ -208,6 +243,7 @@ def main():
         heatmap(cfg)
         ablation_tables(cfg)
         zeroshot_gap(cfg)
+        gate_report(cfg)
         print(failure_counts(cfg).to_string(index=False))
         print("scritti: heatmap_main.png/.pdf, table_main.tex, table_tests.tex, table_ablation.tex, "
               "ablation_tables.md, zeroshot_gap.md, failure_counts.csv in", work(cfg, "results"))

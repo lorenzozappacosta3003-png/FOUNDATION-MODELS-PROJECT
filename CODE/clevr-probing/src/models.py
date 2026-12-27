@@ -59,16 +59,14 @@ class Encoder:
                 return self.model.text_projection(pooled)
 
             else:  # siglip
+                # Niente attention_mask: SigLIP e' addestrato con padding a 64 token SENZA maschera
+                # (vedi convert_siglip_to_hf.py in transformers). Passarla cambia gli embedding del testo.
                 tok = self.tokenizer(
                     [t.lower() for t in texts],
                     padding="max_length", max_length=64, truncation=True,
                     return_tensors="pt",
-                    return_attention_mask=True,   # esplicito: forza la produzione del campo
                 ).to(dev)
-                kwargs = {"input_ids": tok["input_ids"]}
-                if "attention_mask" in tok:
-                    kwargs["attention_mask"] = tok["attention_mask"]
-                out = self.model.text_model(**kwargs)
+                out = self.model.text_model(input_ids=tok["input_ids"])
                 pooled = getattr(out, "pooler_output", None)
                 if pooled is None:
                     pooled = out[1] if isinstance(out, tuple) else out

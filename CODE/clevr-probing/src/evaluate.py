@@ -30,7 +30,9 @@ def load_meta(cfg, model, resname):
 
 
 def load_key(cfg, model, resname, key):
-    return np.load(feat_dir(cfg, model, resname) / f"{key}.npy").astype(np.float32)
+    X = np.load(feat_dir(cfg, model, resname) / f"{key}.npy").astype(np.float32)
+    # bande verticali estratte prima della correzione in extract.py: [N, bande, D] -> [N, bande * D]
+    return X.reshape(len(X), -1) if X.ndim > 2 else X
 
 
 def load_embed(cfg, model):
@@ -40,12 +42,19 @@ def load_embed(cfg, model):
 
 
 def resolve_key(meta, token, frac):
-    """token in {patchmean, cls} + frazione di profondita' -> nome file; pooled/embed/pixels restano invariati."""
+    """token in {patchmean, cls} + frazione di profondita' -> nome file; pooled/embed/pixels restano invariati.
+
+    frac = "penultimate" chiede esattamente il layer n_layers-1: se non e' stato estratto ritorna None
+    (la configurazione si salta), senza ripiegare sul layer piu' vicino.
+    """
     if token in ("pooled", "embed", "pixels"):
         return token if token in meta["keys"] else None
     if not meta["layers"]:
         return None
-    layer = min(meta["layers"], key=lambda l: abs(l - frac * meta["n_layers"]))
+    if frac == "penultimate":
+        layer = meta["n_layers"] - 1
+    else:
+        layer = min(meta["layers"], key=lambda l: abs(l - frac * meta["n_layers"]))
     key = f"{token}_L{layer}"
     return key if key in meta["keys"] else None
 
@@ -122,6 +131,21 @@ def run_main(cfg):
     df, y, folds = load_labels(cfg)
     ev = cfg["eval"]
     tasks = option_tasks(cfg)
+    for model in ev["main_models"]:
+        key, resname = main_key(cfg, model)
+        X = load_key(cfg, model, resname, key)
+        feature_images = (
+            feat_dir(cfg, model, resname) / "images.txt"
+        ).read_text().splitlines()
+        label_images = df["image"].tolist()
+        if feature_images != label_images:
+            raise ValueError(
+                f"Ordine delle immagini non coerente per {model}"
+            )
+        if len(X) != len(y[tasks[0]]):
+            raise ValueError(
+                f"Numero di feature non coerente per {model}"
+            )
     extra = [t for t in ev.get("extra_tasks", []) if t not in tasks]
     rows, oof = [], {}
     for model in ev["main_models"]:
@@ -175,7 +199,7 @@ def ablation_configs(cfg):
     cfgs |= {(m["token"], f, m["res"]) for f in ab["layer_fracs"]}
     cfgs |= {("cls", f, m["res"]) for f in ab["layer_fracs"]}
     cfgs |= {(m["token"], m["layer_frac"], r) for r in ab["res"]}
-    return sorted(cfgs)
+    return sorted(cfgs, key=str)          # str: layer_frac puo' essere un numero o "penultimate"
 
 
 def run_ablation(cfg):
@@ -196,6 +220,35 @@ def run_ablation(cfg):
             X = load_key(cfg, model, resname, key)
             print(f"[ablation] {model}: {key} @ {resname}")
             rows += eval_features(cfg, model, resname, key, X, y, folds, tasks, ["probe"])
+        if ev["ablation"].get("include_spatial", False):
+            try:
+                meta = load_meta(cfg, model, ev["main"]["res"])
+            except FileNotFoundError:      # modello non estratto (es. dinov2reg): si salta, come sopra
+                print(f"[ablation] {model}: feature assenti, saltato")
+                continue
+            spatial_keys = [
+                k for k in meta["keys"]
+                if k.startswith("spatial")
+            ]
+            for key in spatial_keys:
+                if (model, ev["main"]["res"], key) in seen:
+                    continue
+                seen.add((model, ev["main"]["res"], key))
+                X = load_key(
+                    cfg, model, ev["main"]["res"], key
+                )
+                print(f"[ablation] {model}: {key}")
+                rows += eval_features(
+                    cfg,
+                    model,
+                    ev["main"]["res"],
+                    key,
+                    X,
+                    y,
+                    folds,
+                    tasks,
+                    ["probe"]
+                )
     out = work(cfg, "results")
     out.mkdir(parents=True, exist_ok=True)
     pd.DataFrame(rows).to_csv(out / "metrics_ablation.csv", index=False)

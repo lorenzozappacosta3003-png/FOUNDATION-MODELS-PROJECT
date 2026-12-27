@@ -60,11 +60,16 @@ def make_features(cfg, df, y, strengths, D=48, seed=1):
                     np.save(out / f"patchmean_L{l}.npy", Xl.astype(np.float16)); keys.append(f"patchmean_L{l}")
                     if model != "siglip":
                         np.save(out / f"cls_L{l}.npy", Xl.astype(np.float16)); keys.append(f"cls_L{l}")
+                if resname == "low":      # bande verticali: 3D (vecchie estrazioni) per clip, 2D (nuove) per gli altri
+                    S = np.stack([X + rng.normal(size=X.shape) for _ in range(4)], axis=1).astype(np.float32)
+                    np.save(out / f"spatial4_L{n_layers}.npy", S if model == "clip" else S.reshape(N, -1))
+                    keys.append(f"spatial4_L{n_layers}")
                 np.save(out / "pooled.npy", X.astype(np.float16)); keys.append("pooled")
                 if model in ("clip", "siglip"):
                     np.save(out / "embed.npy", X.astype(np.float16)); keys.append("embed")
                 meta = dict(kind=model, n_layers=n_layers, layers=layers, res=224, grid=16, has_cls=model != "siglip")
             meta["keys"] = keys
+            (out / "images.txt").write_text("\n".join(df["image"]))
             (out / "meta.json").write_text(json.dumps(meta))
         if model in ("clip", "siglip"):
             te = {t: emb[t] / np.linalg.norm(emb[t], axis=1, keepdims=True) for t in TASKS}

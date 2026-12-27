@@ -27,6 +27,8 @@ steps:
   dinov2reg             15k images, dinov2reg, low + high
   highall               15k images, all 4 main models, high (sequential)
   norms                 check_token_norms (CPU-only; GPU sits idle)
+  text                  recompute SigLIP text_embeds.npz only (fast, no images)
+  penultimate [model]   add the penultimate layer to features already extracted (low res)
 
 extra args are forwarded to src.extract / src.check_token_norms
 (e.g. --force to re-extract existing features).
@@ -58,6 +60,19 @@ case "${1:-}" in
     for m in clip siglip dinov2 randvit; do
       python -m src.extract --models "$m" --res high "$@"
     done
+    ;;
+  text)
+    shift
+    python -m src.update_feats --text --models siglip "$@"
+    ;;
+  penultimate)
+    shift
+    if [ $# -gt 0 ] && [ "${1#-}" = "$1" ]; then
+      model="$1"; shift
+      python -m src.update_feats --penultimate --models "$model" "$@"
+    else
+      python -m src.update_feats --penultimate "$@"
+    fi
     ;;
   norms)
     shift

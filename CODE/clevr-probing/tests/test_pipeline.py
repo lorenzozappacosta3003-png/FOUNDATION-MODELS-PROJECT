@@ -1,4 +1,6 @@
+import copy
 import os
+import shutil
 
 import numpy as np
 import pandas as pd
@@ -115,6 +117,39 @@ def test_main_results(cfg):
     assert set(pr.task) == set(TASK_SETS["B"])
 
 
+def test_load_key_flattens_3d_spatial(cfg):
+    raw = np.load(f"{cfg['paths']['work_dir']}/features/clip/low/spatial4_L12.npy")
+    X = evaluate.load_key(cfg, "clip", "low", "spatial4_L12")
+    assert raw.ndim == 3 and X.shape == (raw.shape[0], raw.shape[1] * raw.shape[2])
+    assert np.array_equal(X[0], raw[0].reshape(-1))
+
+
+def test_ablation_includes_spatial(cfg):
+    a = pd.read_csv(f"{cfg['paths']['work_dir']}/results/metrics_ablation.csv")
+    assert set(a[a.key == "spatial4_L12"].model) == set(cfg["eval"]["ablation_models"])
+
+
+def test_ablation_skips_missing_model(cfg, tmp_path):
+    c = copy.deepcopy(cfg)
+    c["paths"]["work_dir"] = str(tmp_path / "work")
+    shutil.copytree(cfg["paths"]["work_dir"], c["paths"]["work_dir"])
+    shutil.rmtree(tmp_path / "work" / "features" / "dinov2reg")
+    c["eval"]["ablation_models"] = ["dinov2reg", "randvit"]
+    evaluate.run_ablation(c)
+    a = pd.read_csv(tmp_path / "work" / "results" / "metrics_ablation.csv")
+    assert set(a.model) == {"randvit"}
+
+
+def test_main_rejects_wrong_image_order(cfg, tmp_path):
+    c = copy.deepcopy(cfg)
+    c["paths"]["work_dir"] = str(tmp_path / "work")
+    shutil.copytree(cfg["paths"]["work_dir"], c["paths"]["work_dir"])
+    p = tmp_path / "work" / "features" / "clip" / "low" / "images.txt"
+    p.write_text("\n".join(reversed(p.read_text().splitlines())))
+    with pytest.raises(ValueError, match="Ordine delle immagini"):
+        evaluate.run_main(c)
+
+
 def test_ablation_has_layers_and_res(cfg):
     a = pd.read_csv(f"{cfg['paths']['work_dir']}/results/metrics_ablation.csv")
     assert {"patchmean_L3", "patchmean_L12"} <= set(a.key)
@@ -127,12 +162,16 @@ def test_gate_and_report(cfg):
     t = gate.run_gate(cfg)
     assert set(t.task) == set(gate_tasks())
     assert set(t.decisione) <= {"tenere", "non_principale", "cambiare"}
-    report.heatmap(cfg); report.ablation_tables(cfg); report.zeroshot_gap(cfg)
+    assert "encoder_minus_baseline_gap" in t.columns
+    assert "best_encoder_ci_hi" in t.columns
+    assert "best_encoder_ci_lo" in t.columns
+    assert t["encoder_minus_baseline_gap"].notna().all()
+    report.heatmap(cfg); report.gate_report(cfg); report.ablation_tables(cfg); report.zeroshot_gap(cfg)
     fc = report.failure_counts(cfg)
     assert set(fc.task) == set(TASK_SETS["B"])
     wd = cfg["paths"]["work_dir"]
     for f in ["heatmap_main.png", "table_main.tex", "table_tests.tex", "table_ablation.tex", "ablation_tables.md",
-              "zeroshot_gap.md", "gate.csv", "failure_counts.csv"]:
+              "zeroshot_gap.md", "gate.csv", "failure_counts.csv", "gate_summary.csv", "table_gate.tex"]:
         assert os.path.getsize(f"{wd}/results/{f}") > 0
     report.failure_cases(cfg, "left_color", "clip", "dinov2")
     assert os.path.exists(f"{wd}/results/failures_left_color_clip_vs_dinov2.png")
@@ -154,6 +193,8 @@ def test_spatial_readout():
         x, grid, valid_mask, n_bands=4
     )
     assert result.shape == (2, 4, dim)
+    flattened = result.flatten(start_dim=1)
+    assert flattened.shape == (2, 4 * dim)
     expected = torch.tensor([0.5, 2.5, 4.5, 6.5])
     assert torch.allclose(
         result[0, :, 0], expected

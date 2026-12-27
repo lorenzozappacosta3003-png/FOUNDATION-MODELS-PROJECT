@@ -12,6 +12,7 @@ CHECKPOINTS = {
     "clip": "openai/clip-vit-large-patch14",
     "siglip": "google/siglip-large-patch16-256",
     "dinov2": "facebook/dinov2-large",
+    "dinov2reg": "facebook/dinov2-with-registers-large",
 }
 
 def download_checkpoints():

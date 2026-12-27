@@ -116,7 +116,7 @@ Read work/filters.log before proceeding — it tells you how many images are usa
 All feature extraction is driven by a single runner:
 
 ```bash
-sbatch extract.sbatch <step> [args]
+sbatch extract.sh <step> [args]
 ```
 
 | Step | What it does |
@@ -132,21 +132,34 @@ Pass `--force` to re-extract existing features (needed e.g. after enabling `spat
 #### 3a Extraction workflow
 
 ```bash
-sbatch extract.sbatch smoke
+sbatch extract.sh smoke
 
-sbatch extract.sbatch low
+sbatch extract.sh low
 
 # you could ruun this commands in parallel to use more GPUs
-sbatch extract.sbatch high clip
-sbatch extract.sbatch high siglip
-sbatch extract.sbatch high dinov2
-sbatch extract.sbatch high randvit
+sbatch extract.sh high clip
+sbatch extract.sh high siglip
+sbatch extract.sh high dinov2
+sbatch extract.sh high randvit
 ```
+
+#### 3b Updating features that were already extracted
+
+```bash
+cp ../work/siglip_text_embeds.npz ../work/features/siglip/text_embeds.npz   # corrected SigLIP text embeddings, already computed
+sbatch extract.sh text          # or: recompute SigLIP text_embeds.npz only (no images)
+sbatch extract.sh penultimate   # add layer 23 to clip, siglip, dinov2, randvit (low res)
+sbatch extract.sh dinov2reg     # optional extra: DINOv2 with registers, low + high
+```
+
+`penultimate` never touches existing `.npy` files. It recomputes the last layer and stops without writing if it does
+not match the saved one (e.g. a different transformers version). Checkpoints: run `python scripts/download_checkpoints.py`
+from `CODE/clevr-probing/` on the login node first (it now includes dinov2reg).
 
 ### Step 4 - Token-norm analysis and artifact check
 
 ```bash
-sbatch extract.sbatch norms
+sbatch extract.sh norms
 ```
 
 Computes the distribution of L2 norms of patch tokens for each model and layer. Reports the median, 99th percentile, max, and the fraction of tokens above `k × median`.
@@ -160,7 +173,7 @@ If the rule fires, extract `dinov2reg` for the register ablation:
 
 [NOTE: this step is unecessary since DINOv2 has really good results]
 ```bash
-sbatch extract.sbatch dinov2reg
+sbatch extract.sh dinov2reg
 ```
 
 ### Step 5 — Pre-registration gate (after the pitch)

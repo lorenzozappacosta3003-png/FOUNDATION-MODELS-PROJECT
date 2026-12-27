@@ -169,3 +169,22 @@ Fill these in `config.yaml`, commit, then set `pitch_done: true`:
 
 The original code is unchanged in `../clevr-probing_backup_2026-11-21/` (README, config, requirements, run script,
 `src/`, `tests/`). The folder is not a git repository, so that backup is the only copy of the old version.
+
+---
+
+## 10. Changes of 26-27 December 2026
+
+> Also made with AI assistance (Claude). Declare them in the AI Use appendix.
+
+| File | What changed |
+|---|---|
+| `src/models.py` | SigLIP text: no `attention_mask` (the original model is trained without it). `text_embeds.npz` of SigLIP must be recomputed; image features are not affected |
+| `src/extract.py`, `config.yaml` | Penultimate layer (`extract.penultimate`), transformers version saved in `meta.json`, text embeddings moved to `text_embeds()` |
+| `src/update_feats.py` | New: recomputes text embeddings only, or adds the penultimate layer to existing features after checking the last layer |
+| `src/evaluate.py` | `run_main` crash fixed; ablation skips models not extracted, reads old 3D vertical bands, adds the penultimate layer (skipped if missing) |
+| `scripts/extract.sh`, `scripts/download_checkpoints.py` | New steps `text` and `penultimate`; dinov2reg checkpoint |
+| `config.yaml` | `task_option: B` |
+| `work/folds.npz` | Added (copied from `r1_data_labels/work`) |
+| `tests/` | `test_encoders.py` (tiny random models), updated synthetic data and new pipeline tests |
+
+The penultimate layer is an addition to the pitch slides, which only mention "layer".

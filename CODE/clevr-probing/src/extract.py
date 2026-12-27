@@ -38,8 +38,26 @@ def pick_device(arg):
     return "cpu"
 
 
-def layer_ids(n_layers, fracs):
-    return sorted({max(1, int(round(f * n_layers))) for f in fracs})
+def layer_ids(n_layers, fracs, penultimate=False):
+    ids = {max(1, int(round(f * n_layers))) for f in fracs}
+    if penultimate:
+        ids.add(n_layers - 1)
+    return sorted(ids)
+
+
+def text_embeds(enc) -> dict:
+    """Embedding di testo dello zero-shot: media normalizzata dei prompt di ogni classe, per task."""
+    from .prompts import class_prompts
+    te = {}
+    for task in TASKS:
+        embs = []
+        for plist in class_prompts(task).values():
+            e = enc.encode_text(plist).float()
+            e = e / e.norm(dim=-1, keepdim=True)
+            e = e.mean(0)
+            embs.append((e / e.norm()).cpu().numpy())
+        te[task] = np.stack(embs)
+    return te
 
 
 
@@ -141,6 +159,7 @@ def extract_pixels(cfg, images, img_dir, out, smoke):
 
 def extract_model(cfg, name, resname, images, img_dir, device, smoke, force):
     import torch
+    import transformers
     from .models import build_encoder
 
     out = feat_dir(cfg, name, resname, smoke)
@@ -163,7 +182,7 @@ def extract_model(cfg, name, resname, images, img_dir, device, smoke, force):
     mean, std = STATS[spec["kind"]]
     grid = res // enc.patch
     assert grid * enc.patch == res, f"{name}: res {res} non multiplo della patch {enc.patch}"
-    layers = layer_ids(enc.n_layers, ex["layers_frac"])
+    layers = layer_ids(enc.n_layers, ex["layers_frac"], ex.get("penultimate", False))
     norm_layers = layer_ids(enc.n_layers, [0.5, 1.0])          # controllo artefatti: layer centrale e finale
     n_norm = min(ex.get("tokennorm_n", 1000), len(images))
     mask_np = real_patch_mask(grid)
@@ -193,7 +212,11 @@ def extract_model(cfg, name, resname, images, img_dir, device, smoke, force):
                     mask,
                     n_bands=spatial_cfg.get("n_bands", 4)
                 )
-                add(f"spatial{spatial_cfg.get('n_bands', 4)}_L{l}", spatial)
+                spatial = spatial.flatten(start_dim=1)
+                add(
+                    f"spatial{spatial_cfg.get('n_bands', 4)}_L{l}",
+                    spatial
+                )
             if enc.has_cls:
                 add(f"cls_L{l}", t[:, 0])
         add("pooled", pooled)
@@ -212,7 +235,8 @@ def extract_model(cfg, name, resname, images, img_dir, device, smoke, force):
 
     meta = {"kind": spec["kind"], "ckpt": spec.get("ckpt"), "n_layers": enc.n_layers, "layers": layers,
             "norm_layers": norm_layers, "res": res, "grid": grid, "has_cls": enc.has_cls, "n_images": len(images),
-            "dtype": str(dtype).replace("torch.", ""), "seconds": round(dt, 1)}
+            "dtype": str(dtype).replace("torch.", ""), "seconds": round(dt, 1),
+            "transformers": transformers.__version__}
     save_feats(out, feats, meta, images, ex.get("save_dtype", "float32"))
 
     r = np.concatenate(feats["tokennorm_ratio"])
@@ -220,17 +244,7 @@ def extract_model(cfg, name, resname, images, img_dir, device, smoke, force):
           f"token-norm max/mediana: mediana {np.median(r):.1f} (istogrammi: python -m src.check_token_norms)")
 
     if enc.has_text and resname == "low":
-        from .prompts import class_prompts
-        te = {}
-        for task in TASKS:
-            embs = []
-            for cls, plist in class_prompts(task).items():
-                e = enc.encode_text(plist).float()
-                e = e / e.norm(dim=-1, keepdim=True)
-                e = e.mean(0)
-                embs.append((e / e.norm()).cpu().numpy())
-            te[task] = np.stack(embs)
-        np.savez(feat_dir(cfg, name, "low", smoke).parent / "text_embeds.npz", **te)
+        np.savez(feat_dir(cfg, name, "low", smoke).parent / "text_embeds.npz", **text_embeds(enc))
     del enc
     if device.startswith("cuda"):
         torch.cuda.empty_cache()

@@ -24,6 +24,7 @@ labels:
 
 extract:
   layers_frac: [0.25, 0.5, 0.75, 1.0]   # large: layer 6/12/18/24 ; base: 3/6/9/12
+  penultimate: true             # anche il penultimo layer (large: 23); su feature gia' estratte: src.update_feats
   dtype: float32                # WORKFLOW: float32 (float16 solo per prove veloci su GPU)
   save_dtype: float32
   num_workers: 4
@@ -81,7 +82,7 @@ eval:
   # OPZIONE DI TASK: "A" o "B" (sezione 6.3 del piano). La sceglie il gruppo PRIMA del pitch.
   #   A: count, has_red, left_shape, red_blue_lr
   #   B: left_color, left_shape, left_size, left_material, count, red_blue_lr
-  task_option: null
+  task_option: B
   extra_tasks: []               # es. [has_cyl, red_center_lr]: valutati ma fuori dalla famiglia di Holm
   main_models: [clip, siglip, dinov2, randvit, pixels]
   ablation_models: [clip, siglip, dinov2, dinov2reg, randvit]
@@ -90,8 +91,9 @@ eval:
   # ablazioni a un fattore alla volta, partendo dalla config principale
   ablation:
     tokens: [patchmean, cls, pooled]
-    layer_fracs: [0.25, 0.5, 0.75, 1.0]
+    layer_fracs: [0.25, 0.5, 0.75, penultimate, 1.0]   # penultimate si salta se non e' stato estratto
     res: [low, high]
+    include_spatial: true
   probe:
     C_grid: [0.0001, 0.001, 0.01, 0.1, 1.0, 10.0, 100.0]
     inner_cv: 3
@@ -111,3 +113,6 @@ eval:
 gate:
   too_hard_max_nba: 0.10        # tutti gli encoder addestrati <= questo valore -> task da cambiare
   trivial_baseline_nba: 0.90    # una baseline (ViT casuale o pixel) >= questo valore -> non e' un risultato principale
+  too_hard_max_ci_upper: 0.10
+  # Need the approve and modify by the group
+  saturation_warning_nba: 0.95
