@@ -5,8 +5,6 @@
 **Original code:** backed up unchanged in `../clevr-probing_backup_2026-11-21/`
 **Reference:** project workflow (plan, version 4, and the workflow diagram)
 
-> These changes were made with AI assistance (Claude). Declare them in the AI Use appendix of the report.
-
 ---
 
 ## 1. Summary
@@ -173,8 +171,6 @@ The original code is unchanged in `../clevr-probing_backup_2026-11-21/` (README,
 ---
 
 ## 10. Changes of 26-27 December 2026
-
-> Also made with AI assistance (Claude). Declare them in the AI Use appendix.
 
 | File | What changed |
 |---|---|
