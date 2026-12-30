@@ -1,0 +1,13 @@
+task,a,b,a_wrong_b_right,b_wrong_a_right,n
+left_color,clip,dinov2,2150,2656,12119
+left_color,siglip,dinov2,2211,2567,12119
+left_shape,clip,dinov2,2254,830,12119
+left_shape,siglip,dinov2,2116,835,12119
+left_size,clip,dinov2,1325,597,12119
+left_size,siglip,dinov2,1350,610,12119
+left_material,clip,dinov2,1859,1198,12119
+left_material,siglip,dinov2,1799,1272,12119
+count,clip,dinov2,3468,1316,15000
+count,siglip,dinov2,2292,1577,15000
+red_blue_lr,clip,dinov2,375,439,1819
+red_blue_lr,siglip,dinov2,390,430,1819
